@@ -140,6 +140,7 @@ static struct
     void (*png_set_gray_to_rgb)(png_structrp png_ptr);
     void (*png_set_read_fn)(png_structrp png_ptr, png_voidp io_ptr, png_rw_ptr read_data_fn);
     void (*png_set_strip_16)(png_structrp png_ptr);
+    void (*png_set_swap)(png_structrp png_ptr);
     int (*png_set_interlace_handling)(png_structrp png_ptr);
     int (*png_sig_cmp)(png_const_bytep sig, png_size_t start, png_size_t num_to_check);
 #ifndef LIBPNG_VERSION_12
@@ -255,6 +256,7 @@ bool IMG_InitPNG(void)
         FUNCTION_LOADER_LIBPNG(png_set_gray_to_rgb, void (*)(png_structrp png_ptr))
         FUNCTION_LOADER_LIBPNG(png_set_read_fn, void (*)(png_structrp png_ptr, png_voidp io_ptr, png_rw_ptr read_data_fn))
         FUNCTION_LOADER_LIBPNG(png_set_strip_16, void (*)(png_structrp png_ptr))
+        FUNCTION_LOADER_LIBPNG(png_set_swap, void (*)(png_structrp png_ptr))
         FUNCTION_LOADER_LIBPNG(png_set_interlace_handling, int (*)(png_structrp png_ptr))
         FUNCTION_LOADER_LIBPNG(png_sig_cmp, int (*)(png_const_bytep sig, png_size_t start, png_size_t num_to_check))
 #ifndef LIBPNG_VERSION_12
@@ -432,6 +434,9 @@ static bool LIBPNG_LoadPNG_IO_Internal(SDL_IOStream *src, struct png_load_vars *
             vars->format = SDL_PIXELFORMAT_INDEX8;
         }
     } else if (vars->bit_depth == 16) {
+#if SDL_BYTEORDER != SDL_BIG_ENDIAN
+        lib.png_set_swap(vars->png_ptr); // PNG stores 16-bit samples high byte first
+#endif
         if (vars->color_type & PNG_COLOR_MASK_ALPHA) {
             vars->format = SDL_PIXELFORMAT_RGBA64;
         } else {
@@ -503,16 +508,6 @@ static bool LIBPNG_LoadPNG_IO_Internal(SDL_IOStream *src, struct png_load_vars *
     }
 
     lib.png_read_image(vars->png_ptr, vars->row_pointers);
-
-#if SDL_BYTEORDER != SDL_BIG_ENDIAN
-    if (vars->format == SDL_PIXELFORMAT_RGBA64) {
-        Uint16 *pixels = (Uint16 *)vars->surface->pixels;
-        int num_pixels = vars->width * vars->height * 4;
-        for (int i = 0; i < num_pixels; i++) {
-            pixels[i] = SDL_Swap16(pixels[i]);
-        }
-    }
-#endif
 
     png_textp text_ptr = NULL;
     int num_text = 0;
